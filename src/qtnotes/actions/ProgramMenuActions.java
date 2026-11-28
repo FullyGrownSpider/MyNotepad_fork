@@ -5,15 +5,15 @@ package qtnotes.actions;/*
 
 import qtnotes.gui.GUIHandler;
 import qtnotes.gui.helper.FontDialog;
+import qtnotes.gui.helper.HelpPopupDialoge;
 import qtnotes.init.InitialValues;
 
 import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import javax.swing.*;
 
-import javax.swing.AbstractAction;
-import javax.swing.JTextArea;
-
-public class FormatMenuActions {
+public class ProgramMenuActions {
     
     public static class WordWrapFormatAction extends AbstractAction {
         public WordWrapFormatAction() {
@@ -64,6 +64,34 @@ public class FormatMenuActions {
         public void actionPerformed(ActionEvent e) {
             FontDialog font = new FontDialog(GUIHandler.getFrame(), "Font", true);
             font.setVisible(true);
+        }
+    }
+
+    public static class HelpPopup extends AbstractAction {
+        public HelpPopup() {
+            super();
+            putValue(AbstractAction.NAME, "Show shortcuts");
+        }
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            new HelpPopupDialoge(GUIHandler.getFrame());
+        }
+    }
+
+    public static class MarkIgnoreQT extends AbstractAction {
+        public MarkIgnoreQT() {
+            super();
+            putValue(AbstractAction.NAME, "Ignore QT");
+            putValue(MNEMONIC_KEY, KeyEvent.VK_Q);
+            putValue(ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_PERIOD, InputEvent.ALT_DOWN_MASK));
+        }
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            try {
+                GUIHandler.ignoreQT();
+            } catch (Exception ignored){
+                
+            }
         }
     }
 }

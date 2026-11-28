@@ -199,7 +199,7 @@ public final class Spellcheck {
         return suggestionsList;
     }
 
-    private static int weirdCompare(String word, String a, String b){
+    public static int weirdCompare(String word, String a, String b){
         //step 1 check the length (the closer it is to the word length the better, otherwise bigger is better
         int calc = (Math.abs(word.length() - a.length()) - Math.abs(word.length() - b.length())) * 10;
         //step 2 do the weird checking of letters that are also in there

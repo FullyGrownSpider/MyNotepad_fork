@@ -41,12 +41,20 @@ public class SpellCheckRemove extends ADialog{
             }
         });
         KeyStroke stroke = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0);
-        rootPane.registerKeyboardAction(x ->choose(jList.getText()), stroke, JComponent.WHEN_IN_FOCUSED_WINDOW);
+        rootPane.registerKeyboardAction(x -> spellCheck(jList.getText()), stroke, JComponent.WHEN_IN_FOCUSED_WINDOW);
+        
+        KeyStroke tabStroke = KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0);
+        rootPane.registerKeyboardAction(x ->autoCorrect(jList.getText()), tabStroke, JComponent.WHEN_IN_FOCUSED_WINDOW);
     }
 
-    public void choose(String remove){
+    public void spellCheck(String remove){
         Compression.remove(remove);
         GUIHandler.recheckSpelling();
+        dispose();
+    }
+    
+    public void autoCorrect(String remove){
+        GUIHandler.autoCorrectRemove(remove);
         dispose();
     }
 }

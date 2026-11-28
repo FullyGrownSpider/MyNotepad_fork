@@ -21,6 +21,34 @@ public class TestQuicktype {
     public void normalTest(){
         fillData();
         var out = AddedWord.createText("zt zt zt zt zt= w.[, w. w,.", data,false, true);
-        assertEquals(out, "that that that that thating wouldn't will won't");
+        assertEquals("that that that that thating wouldn't will won't", out);
+    }
+
+
+    @Test
+    public void ignoreTest(){
+        fillData();
+        String out;
+
+        out = AddedWord.createText("zt zt \\<zt zt zt\\< zt zt zt", data,false, true);
+        assertEquals("that that zt zt zt that that that", out);
+
+        out = AddedWord.createText("zt zt \\<zt zt zt \\<zt zt zt", data,false, true);
+        assertEquals("that that zt zt zt that that that", out);
+
+        out = AddedWord.createText("zt zt\\< zt zt zt\\< zt zt zt", data,false, true);
+        assertEquals("that that zt zt zt that that that", out);
+
+        out = AddedWord.createText("zt zt\\< zt zt zt \\< zt zt zt", data,false, true);
+        assertEquals("that that zt zt zt  that that that", out);
+
+        out = AddedWord.createText("zt zt \\< zt zt zt\\< zt zt zt", data,false, true);
+        assertEquals("that that  zt zt zt that that that", out);
+
+        out = AddedWord.createText("zt zt \\< zt zt zt \\< zt zt zt", data,false, true);
+        assertEquals("that that  zt zt zt  that that that", out);
+        
+        out = AddedWord.createText("\\<zt zt zt\\<", data,false, true);
+        assertEquals("zt zt zt", out);
     }
 }

@@ -45,6 +45,13 @@ public class StrangeKeyAdapter extends KeyAdapter {
         if (ignoreKeys(charCode)) {
             return;
         }
+        if (needAutoCorrect(charCode)){
+            try {
+                GUIHandler.autoCorrectCheck();
+            } catch (BadLocationException ex) {
+                throw new RuntimeException(ex);
+            }
+        }
         if (charCode == KeyEvent.VK_ENTER) {
             if (e.isShiftDown()) {
                 removeModifiers(e);
@@ -89,6 +96,11 @@ public class StrangeKeyAdapter extends KeyAdapter {
         }
         actionToDo = ACTION.LINE_QT;
         undoer.addingTextUndo(GUIHandler.getCursorLocationOrSelectStart(), "" + e.getKeyChar());
+    }
+
+    private boolean needAutoCorrect(int charCode) {
+        return charCode == KeyEvent.VK_ENTER || 
+                charCode == KeyEvent.VK_SPACE;
     }
 
     private boolean specialSearch(KeyEvent e) {
@@ -256,10 +268,18 @@ public class StrangeKeyAdapter extends KeyAdapter {
     }
 
     private boolean doCuts(KeyEvent e, int charCode) {
+        if (e.isAltDown()){
+            if (charCode == KeyEvent.VK_V) {
+                pasteIntoEdit(true);
+                actionToDo = ACTION.FULL_QT;
+                return true;
+            }
+        }
         if (!e.isControlDown()) return false;
         if (charCode == KeyEvent.VK_V) {
-            pasteIntoEdit();
+            pasteIntoEdit(false);
             actionToDo = ACTION.FULL_QT;
+            GUIHandler.PasteAutoCorrect();
             return true;
         } else if (charCode == KeyEvent.VK_X) {
             CopyIntoEdit(true);
@@ -272,7 +292,7 @@ public class StrangeKeyAdapter extends KeyAdapter {
         return false;
     }
 
-    void pasteIntoEdit() {
+    void pasteIntoEdit(boolean withIgnore) {
         Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();
         try {
             String text;
@@ -285,6 +305,8 @@ public class StrangeKeyAdapter extends KeyAdapter {
                     undoer.removeTextUndo(GUIHandler.getCursorLocationOrSelectStart(), selected);
                     GUIHandler.getEditorTextArea().replaceRange("", GUIHandler.getEditorTextArea().getSelectionStart(), GUIHandler.getEditorTextArea().getSelectionEnd());
                 }
+                if (withIgnore)
+                    text = "\\<" + text.replace("\n", "\\<\n\\<") + "\\<";
                 undoer.addingTextUndo(GUIHandler.getCursorLocationOrSelectStart(), text);
                 GUIHandler.getEditorTextArea().insert(text, resetSelect);
                 GUIHandler.setSelectedLength(resetSelect, text.length());
@@ -532,7 +554,7 @@ public class StrangeKeyAdapter extends KeyAdapter {
         }
     }
 
-    static int leftClosestBorder(int caretPosition) {
+    public static int leftClosestBorder(int caretPosition) {
         try {
             Matcher matcher = spaceOrEnter.matcher(GUIHandler.getTextLength(0, caretPosition - 1).stripTrailing());
             int lastIndex = -1;

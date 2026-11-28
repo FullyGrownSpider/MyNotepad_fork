@@ -9,12 +9,14 @@ import java.awt.Font;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.Serializable;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Scanner;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 
 /**
@@ -40,6 +42,8 @@ public class InitialValues {
 	private static final AtomicReference<String> editorFontFamily = new AtomicReference<>("Consolas");
 	private static final AtomicReference<String> fileName = new AtomicReference<>(NEW_FILE);
 	private static final AtomicReference<String> filePath = new AtomicReference<>("");
+	private static final AtomicReference<String> listIgnored = new AtomicReference<>("");
+	private static final AtomicReference<String> listAutoCorrect = new AtomicReference<>("");
 
 	private static Font editorFont = new Font("Consolas", Font.PLAIN, 24);
 
@@ -185,7 +189,30 @@ public class InitialValues {
 			path = "";
 		filePath.set(path);
 	}
+	
+	public static String[] getIgnoreList() {
+		return listIgnored.get().split("&");
+	}
 
+	public static void setIgnoreList(String[] value) {
+		listIgnored.set(String.join( "&", value));
+	}
+
+	public static Map<String, String> getAutoCorrectList() {
+		if (listAutoCorrect.get().isEmpty())
+			return new HashMap<>();
+		return Arrays.stream(listAutoCorrect.get().split("&"))
+      .collect(Collectors.toMap(x -> x.substring(0, x.indexOf('-')), x-> x.substring(x.indexOf('-')+ 1)));
+	}
+
+	public static void setAutoCorrectList(Map<String, String> value) {
+		var buf = new StringBuilder();
+		for (var entry : value.entrySet()){
+			buf.append(entry.getKey()).append("-").append(entry.getValue()).append("&");
+		}
+		listAutoCorrect.set(buf.substring(0, buf.length() -1));
+	}
+	
 	/**
 	 * getCaretPosition method is help to get the caretPosition variable.
 	 * @return	the caretPosition value.
@@ -209,6 +236,9 @@ public class InitialValues {
 	public static void writeToFile() {
 		try {
 			caretPosition.set(GUIHandler.getCursorLocationOrSelectStart());
+
+			InitialValues.setAutoCorrectList(GUIHandler.autoCorrect);
+			InitialValues.setIgnoreList(GUIHandler.ignoredUnknownWords.toArray(new String[0]));
 			File file = new File("Settings.txt");
 			FileWriter writer = new FileWriter(file);
 			for (var item : settingReader.entrySet()) {
@@ -242,6 +272,9 @@ public class InitialValues {
 		settingReader.put("Frame-X", frameX);
 		settingReader.put("Frame-Y", frameY);
 		settingReader.put("Exception", exception);
+		settingReader.put("Autocorrect", listAutoCorrect);
+		settingReader.put("Current-Ignore", listIgnored);
+
 
 		try {
 			File file = new File("Settings.txt");

@@ -51,8 +51,10 @@ public class FileMenuActions {
             }
             GUIHandler.setIsLoadingFile(true);
 
+            GUIHandler.clearIgnoredWords();
             InitialValues.setFileName(InitialValues.NEW_FILE);
             InitialValues.setFilePath(null);
+            GUIHandler.ignoredUnknownWords.clear();
             GUIHandler.setIsSaved(true);
             GUIHandler.setEditorText("");
             GUIHandler.setIsLoadingFile(false);
@@ -77,7 +79,9 @@ public class FileMenuActions {
                 String filePath = fileChooser.getSelectedFile().getAbsolutePath();
                 String fileName = fileChooser.getSelectedFile().getName();
                 InitialValues.setFileName(fileName);
+                GUIHandler.ignoredUnknownWords.clear();
                 InitialValues.setFilePath(filePath);
+                GUIHandler.clearIgnoredWords();
 
                 StringBuilder fileText = new StringBuilder();
                 try {

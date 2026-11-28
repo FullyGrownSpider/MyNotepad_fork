@@ -162,47 +162,85 @@ public class AddedWord implements Comparable<AddedWord>{
 
     public static String createText(String text, Map<String, AddedWord> data, boolean replaceQuotes, boolean exceptions) {
 //she< [vh zt sz zer r bn so< unhappy for< [-cz a ln tn-.-] ()*&^%$#@!!:{}
+        boolean theyAllClose = (text.length() - text.replace("\\<", "X").length()) % 2 != 0;
         var split = Arrays.stream(text.split(splita)).toList();
         StringBuilder buf = new StringBuilder();
+        boolean ignore = false;
         for (String shortCut : split) {
-            boolean hasDot = shortCut.endsWith(".");
-            var unCap = shortCut.toLowerCase(Locale.ROOT);
-            int sindex = unCap.indexOf("s");
-            if (shortCut.contains("<") || (sindex != -1 &&
-                    sindex != unCap.lastIndexOf("s"))) continue;
-            unCap = check("s", unCap, (byte) 0);
-            unCap = check("y", unCap, (byte) 1);
-            unCap = check("=", unCap, (byte) 2);
-            unCap = check("[", unCap, (byte) 3);
-            unCap = check(";", unCap, (byte) 4);
-            unCap = check(",", unCap, (byte) 5);
-
-            var item = data.get(AddedWord.sortString(unCap));//scr t= scribe
-            String chosen;
-            if (item == null) {
-                if (!hasDot) {
+            if (shortCut.startsWith("\\<")){
+                if (theyAllClose) continue;
+                ignore = !ignore;
+                
+                if (shortCut.endsWith("\\<")){
+                    ignore = !ignore;
+                    text = doTextReplace(text, shortCut, shortCut, buf);
                     continue;
                 }
-                unCap = unCap.substring(0, unCap.length()-1);
-                item = data.get(AddedWord.sortString(unCap));
-                if (item == null) continue;
-                chosen = getString(item, exceptions) + ".";
-            } else {
-                chosen = getString(item, exceptions);
+                if (!ignore) {
+                    shortCut = shortCut.replace("\\<", "");
+                    text = getText(text.replaceFirst("\\\\<", ""), data, exceptions, shortCut, buf);
+                    continue;
+                }
+            } else if (shortCut.endsWith("\\<")){
+                if (theyAllClose) continue;
+                ignore = !ignore;
+                if (ignore) {
+                    shortCut = shortCut.replace("\\<", "");
+                    text = getText(text.replaceFirst("\\\\<", ""), data, exceptions, shortCut, buf);
+                    continue;
+                }
             }
-            if (!shortCut.toLowerCase(Locale.ROOT).equals(shortCut)) {
-                String s1 = chosen.substring(0, 1).toUpperCase();
-                chosen = s1 + chosen.substring(1);
+            if (ignore) {
+                text = doTextReplace(text, shortCut, shortCut, buf);
+                continue;
             }
-            var matcher = Pattern.compile("(?:^|(?<="+splita+"))" + Pattern.quote(shortCut) + "(?:$|(?="+splita+"))", Pattern.MULTILINE).matcher(text);
-
-            matcher.find();
-            matcher.appendReplacement(buf, chosen.replace("\\", "\\\\"));
-            var end = matcher.end();
-            text = text.substring(end);
+            text = getText(text, data, exceptions, shortCut, buf);
         }
         buf.append(text);
         return finalOptions(buf, replaceQuotes);
+    }
+
+    private static String doTextReplace(String text, String shortCut, String replace, StringBuilder buf) {
+        var matcher = Pattern.compile("(?:^|(?<="+splita+"))" + Pattern.quote(shortCut) + "(?:$|(?="+splita+"))", Pattern.MULTILINE).matcher(text);
+
+        matcher.find();
+        matcher.appendReplacement(buf, replace);
+        var end = matcher.end();
+        text = text.substring(end);
+        return text;
+    }
+
+    private static String getText(String text, Map<String, AddedWord> data, boolean exceptions, String shortCut, StringBuilder buf) {
+        boolean hasDot = shortCut.endsWith(".");
+        var unCap = shortCut.toLowerCase(Locale.ROOT);
+        int sindex = unCap.indexOf("s");
+        if (shortCut.contains("<") || (sindex != -1 &&
+                sindex != unCap.lastIndexOf("s"))) return text;
+        unCap = check("s", unCap, (byte) 0);
+        unCap = check("y", unCap, (byte) 1);
+        unCap = check("=", unCap, (byte) 2);
+        unCap = check("[", unCap, (byte) 3);
+        unCap = check(";", unCap, (byte) 4);
+        unCap = check(",", unCap, (byte) 5);
+        String chosen;
+        var item = data.get(AddedWord.sortString(unCap));//scr t= scribe
+        if (item == null) {
+            if (!hasDot) {
+                return text;
+            }
+            unCap = unCap.substring(0, unCap.length()-1);
+            item = data.get(AddedWord.sortString(unCap));
+            if (item == null) return text;
+            chosen = getString(item, exceptions) + ".";
+        } else {
+            chosen = getString(item, exceptions);
+        }
+        if (!shortCut.toLowerCase(Locale.ROOT).equals(shortCut)) {
+            String s1 = chosen.substring(0, 1).toUpperCase();
+            chosen = s1 + chosen.substring(1);
+        }
+
+        return doTextReplace(text, shortCut, chosen, buf);
     }
 
     private static String finalOptions(StringBuilder buf, boolean changeQuotes) {
@@ -210,7 +248,8 @@ public class AddedWord implements Comparable<AddedWord>{
                         .replace("--", "-")
                         .replaceAll("(?<!\\\\)<<", " ")
                         .replaceAll("(?<![\\\\<])<(?!<)", "")
-                        .replaceAll("\\\\<", "<");
+                        .replace("\\\\<", "<")
+                        .replace("\\<", "");
         if (changeQuotes)
             out = out.replaceAll("(?<=[\\w?.])\"", rightQuote)
                     .replace("\"", leftQuote)

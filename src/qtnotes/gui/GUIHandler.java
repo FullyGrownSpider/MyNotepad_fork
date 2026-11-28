@@ -59,7 +59,8 @@ public class GUIHandler {
     private static Style _incorrectStyle;
     private static Style _selectedStyle;
     private static Style _selectedIncorrectStyle;
-    private static final List<String> ignoredUnknownWords = new ArrayList<>();
+    public static List<String> ignoredUnknownWords;
+    public static Map<String, String> autoCorrect;
     private static final Pattern onlyLettersPattern = Pattern.compile("[^A-z]");
     private static final Pattern splitterPattern = Pattern.compile("[\n\t \"'.,?!]");
     private static List<WordXY> incorrectItems = new ArrayList<>();
@@ -181,21 +182,14 @@ public class GUIHandler {
     }
 
     private JTextPane initTextPane() {
-        var textArea = new JTextPane() {
-            @Override
-            public void setFont(Font font) {
-                String family = font.getFamily();
-                int style = font.getStyle();
-                int size = font.getSize();
-
-                int originalPix = InitialValues.getEditorFont().getSize() + 5;
-                int zoomPix = (InitialValues.getZoom() * originalPix) / 100 - originalPix;
-
-                font = new Font(family, style, size + zoomPix + 5);
-                super.setFont(font);
-            }
-        };
+        var textArea = createTextArea();
         textArea.setEditable(false);
+        setUpTextArea(textArea);
+
+        return textArea;
+    }
+
+    private static void setUpTextArea(JTextComponent textArea) {
         textArea.setBackground(Color.darkGray);
         textArea.setForeground(Color.lightGray);
         textArea.addFocusListener(new FocusListener() {
@@ -219,48 +213,37 @@ public class GUIHandler {
 
         Font font = InitialValues.getEditorFont();
         textArea.setFont(font);
+    }
 
-        return textArea;
+    private static JTextPane createTextArea() {
+        return new JTextPane() {
+            @Override
+            public void setFont(Font font) {
+                super.setFont(setFontOptions(font));
+            }
+        };
+    }
+    
+    public static Font setFontOptions(Font font) {
+        String family = font.getFamily();
+        int style = font.getStyle();
+        int size = font.getSize();
+
+        int originalPix = InitialValues.getEditorFont().getSize() + 5;
+        int zoomPix = (InitialValues.getZoom() * originalPix) / 100 - originalPix;
+
+        return new Font(family, style, size + zoomPix + 5);
     }
 
     private JTextArea initTextArea() {
         var textArea = new JTextArea() {
             @Override
             public void setFont(Font font) {
-                String family = font.getFamily();
-                int style = font.getStyle();
-                int size = font.getSize();
-
-                int originalPix = InitialValues.getEditorFont().getSize() + 5;
-                int zoomPix = (InitialValues.getZoom() * originalPix) / 100 - originalPix;
-
-                font = new Font(family, style, size + zoomPix + 5);
-                super.setFont(font);
+                super.setFont(setFontOptions(font));
             }
         };
-        textArea.setBackground(Color.darkGray);
-        textArea.setForeground(Color.lightGray);
-        textArea.addFocusListener(new FocusListener() {
-            @Override
-            public void focusGained(FocusEvent focusEvent) {
 
-            }
-
-            @Override
-            public void focusLost(FocusEvent focusEvent) {
-                saveCount = -5;
-                if (InitialValues.getFilePath() != null && getNotSaved()) {
-                    FileMenuActions.saveFile();
-                }
-            }
-        });
-
-        Border outside = new MatteBorder(1, 0, 0, 0, mainPanel.getBackground());
-        Border inside = new MatteBorder(0, 4, 0, 0, textArea.getBackground());
-        textArea.setBorder(new CompoundBorder(outside, inside));
-
-        Font font = InitialValues.getEditorFont();
-        textArea.setFont(font);
+        setUpTextArea(textArea);
         textArea.setLineWrap(InitialValues.getWrapTheLine());
         textArea.setTabSize(4);
 
@@ -290,6 +273,10 @@ public class GUIHandler {
     public static void recheckSpelling() {
         GUIHandler.spellCheck(true);
         GUIHandler.postQTClean();
+    }
+    
+    public static void autoCorrectRemove(String remove) {
+        autoCorrect.remove(remove);
     }
 
     public static void postQTClean() {
@@ -486,6 +473,45 @@ public class GUIHandler {
         }
     }
 
+    static final Pattern pattern = Pattern.compile("[^a-z]");
+    
+    public static void PasteAutoCorrect() {
+        var newWord = keyAdapter.undoer.undoAnAction().text.toString().toLowerCase(Locale.ROOT);
+        var oldWord = keyAdapter.undoer.undoAnAction().text.toString().toLowerCase(Locale.ROOT);
+        keyAdapter.undoer.redoAnAction();
+        keyAdapter.undoer.redoAnAction();
+        if (pattern.matcher(oldWord).find())
+            return;
+        if (Spellcheck.weirdCompare(newWord, oldWord, newWord) > 1000){
+            return;
+        }
+        boolean wasIncorrect = false;
+        for (var location : incorrectItems){
+            try {
+                if (editorTextArea.getText(location.x, location.y).equals(oldWord))
+                    wasIncorrect = true;
+            } catch (BadLocationException e) {
+                throw new RuntimeException(e);
+            }
+        }
+        if (!wasIncorrect) return;
+        
+        autoCorrect.put(oldWord, newWord);
+    }
+    
+    public static void autoCorrectCheck() throws BadLocationException {
+        int pos = StrangeKeyAdapter.leftClosestBorder(getCursorLocationOrSelectStart());
+        var word = editorTextArea.getText(pos, getCursorLocationOrSelectStart() - pos);
+        var found = autoCorrect.get(word.toLowerCase(Locale.ROOT));
+        if (found == null) return;
+        keyAdapter.undoer.removeTextUndo(pos, word);
+        if (Character.isUpperCase(word.charAt(0))){
+            found = Character.toUpperCase(found.charAt(0)) + found.substring(1);
+        }
+        keyAdapter.undoer.addingTextUndo(pos, found);
+        editorTextArea.replaceRange(found, pos, getCursorLocationOrSelectStart());
+    }
+
     public static PossibleWord getNextMistake() {
         if (incorrectItems.isEmpty()) return null;
         try {
@@ -527,7 +553,13 @@ public class GUIHandler {
     public static void replaceMistake(String replace, WordXY wordXY) {
         incorrectItems.remove(wordXY);
         setSelectedWord(wordXY);
+
+        autoCorrect.put(editorTextArea.getSelectedText().toLowerCase(), replace.toLowerCase(Locale.ROOT));
+        InitialValues.setAutoCorrectList(autoCorrect);
         keyAdapter.undoer.removeTextUndo(editorTextArea.getSelectionStart(), editorTextArea.getSelectedText());
+        if (Character.isUpperCase(getSelectedText().charAt(0))){
+            replace = Character.toUpperCase(replace.charAt(0)) + replace.substring(1);
+        }
         keyAdapter.undoer.addingTextUndo(editorTextArea.getSelectionStart(), replace);
         editorTextArea.replaceSelection(replace);
         fullTextQT();
@@ -535,6 +567,31 @@ public class GUIHandler {
 
     public static void doAnotherSpellcheck(){
         fixSpelling.doClick();
+    }
+    
+    public static void ignoreQT() throws BadLocationException {
+        var selectedText = getSelectedText();
+        if (selectedText != null && !selectedText.isEmpty())
+        {
+            keyAdapter.undoer.removeTextUndo(getCursorLocationOrSelectStart(), selectedText);
+            keyAdapter.undoer.addingTextUndo(getCursorLocationOrSelectStart(), "\\<" + selectedText + "\\<");
+            editorTextArea.replaceSelection("\\<" + selectedText + "\\<");
+            return;
+        }
+        var lineNr = getCurrentLine();
+        var start = editorTextArea.getLineStartOffset(lineNr);
+        var end = editorTextArea.getLineEndOffset(lineNr);
+        String line = editorTextArea.getText(start, end - start);
+
+        if (line.isEmpty()){
+            editorTextArea.insert("\\<\\<",getCursorLocationOrSelectStart());
+            keyAdapter.undoer.addingTextUndo(start, "\\<\\<");
+            editorTextArea.setCaretPosition(editorTextArea.getCaretPosition() -2);
+        } else {
+            keyAdapter.undoer.removeTextUndo(getCursorLocationOrSelectStart(), line);
+            keyAdapter.undoer.addingTextUndo(getCursorLocationOrSelectStart(), "\\<" + line + "\\<");
+            editorTextArea.replaceRange("\\<" + line + "\\<", start, end);
+        }
     }
 
     public static void ignoreWord() {
@@ -552,7 +609,7 @@ public class GUIHandler {
         try {
             var word = incorrectItems.remove(0);
             var text = getTextWord(word);
-            Compression.add(text);
+            Compression.add(text.toLowerCase(Locale.ROOT));
             recheckSpelling();
         } catch (BadLocationException e) {
             throw new RuntimeException(e);
@@ -565,8 +622,8 @@ public class GUIHandler {
         }
     }
 
-    private static String isWhatWords(String word) {
-        return AddedWord.createText(word, quicktype.data, InitialValues.getReplaceQuote(), InitialValues.getException());
+    private static String isWhatWords(String text) {
+        return AddedWord.createText(text, quicktype.data, InitialValues.getReplaceQuote(), InitialValues.getException());
     }
 
     public static void setLocationOfCursor() throws BadLocationException {
@@ -650,6 +707,9 @@ public class GUIHandler {
         String path = InitialValues.getFilePath();
         File file = new File(path);
         StringBuilder fileText = new StringBuilder();
+
+        ignoredUnknownWords = new ArrayList<>(List.of(InitialValues.getIgnoreList()));
+        autoCorrect = InitialValues.getAutoCorrectList();
         try {
             Scanner fileReader = new Scanner(file);
             while (fileReader.hasNextLine()) {
@@ -729,17 +789,22 @@ public class GUIHandler {
         editMenu.add(clearHint);
         editMenu.add(removeSpelling);
 
-        JCheckBoxMenuItem replaceQuotes = makeCheckBoxMenuItem(new FormatMenuActions.shouldReplaceQuotes());
+        JCheckBoxMenuItem replaceQuotes = makeCheckBoxMenuItem(new ProgramMenuActions.shouldReplaceQuotes());
         replaceQuotes.setState(InitialValues.getReplaceQuote());
-        JCheckBoxMenuItem doExceptions = makeCheckBoxMenuItem(new FormatMenuActions.shouldDoExceptions());
+        JCheckBoxMenuItem doExceptions = makeCheckBoxMenuItem(new ProgramMenuActions.shouldDoExceptions());
         doExceptions.setState(InitialValues.getException());
-        JCheckBoxMenuItem wordWrapFormat = makeCheckBoxMenuItem(new FormatMenuActions.WordWrapFormatAction());
+        JCheckBoxMenuItem wordWrapFormat = makeCheckBoxMenuItem(new ProgramMenuActions.WordWrapFormatAction());
         wordWrapFormat.setState(InitialValues.getWrapTheLine());
-        JMenuItem fontChangeFormat = makeMenuItem(new FormatMenuActions.FontChangeFormatAction());
+        JMenuItem fontChangeFormat = makeMenuItem(new ProgramMenuActions.FontChangeFormatAction());
+        JMenuItem helpPopup = makeMenuItem(new ProgramMenuActions.HelpPopup());
+        JMenuItem markIgnoreQT = makeMenuItem(new ProgramMenuActions.MarkIgnoreQT());
+        
+        optionsMenu.add(markIgnoreQT);
+        optionsMenu.add(fontChangeFormat);
         optionsMenu.add(replaceQuotes);
         optionsMenu.add(doExceptions);
         optionsMenu.add(wordWrapFormat);
-        optionsMenu.add(fontChangeFormat);
+        optionsMenu.add(helpPopup);
 
         JMenu zoomView = makeMenu("Zoom");
         JCheckBoxMenuItem statusBarView = makeCheckBoxMenuItem(new ViewMenuActions.StatusBarViewAction());
@@ -906,4 +971,8 @@ public class GUIHandler {
         }
     }
 
+
+    public static void clearIgnoredWords() {
+        ignoredUnknownWords.clear();
+    }
 }
