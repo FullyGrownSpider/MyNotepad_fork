@@ -2,16 +2,13 @@ package qtnotes.spellcheck;
 
 import java.io.IOException;
 import java.util.*;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public final class Spellcheck {
-
-    private static final ArrayList<String> nono = new ArrayList<>(List.of("bk","bq","bx","cb","cf","cg","cj","cp","cv","cw","cx","dx","fk","fq","fv","fx","fz","gq","gv","gx","hk","hv","hx","hz","iy","jb","jc","jd","jf","jg","jh","jk","jl","jm","jn","jp","jq","jr","js","jt","jv","jw","jx","jy","jz","kq","kv","kx","kz","lq","lx","mg","mj","mq","mx","mz","pq","pv","px","qb","qc","qd","qe","qf","qg","qh","qj","qk","ql","qm","qn","qo","qp","qr","qs","qt","qv","qw","qx","qy","qz","sx","sz","tq","tx","vb","vc","vd","vf","vg","vh","vj","vk","vm","vn","vp","vq","vt","vw","vx","vz","wq","wv","wx","wz","xb","xg","xj","xk","xv","xz","yq","yv","yz","zb","zc","zg","zh","zj","zn","zq","zr","zs","zx"));
-    private static final Map<String, String> map = Stream.of(new String[][] {
-            {"heirachy", "hierarchy"}, {"sacraligous", "sacrilegious"},{"sharcucherie", "charcuterie"},{"airinaceous", "erinaceous"},{"repitore", "repertoire"},{"comraderie", "camaraderie"},{"zenofobia", "xenophobia"},{"sicofant", "sycophant"},{"azma", "asthma"},{"caccao", "cocoa"},{"ackwiesce", "acquiesce"},{"apocrifall", "apocryphal"},{"jonra", "genre"},{"froght", "fraught"},{"entroproneur", "entrepreneur"},{"burocracy", "bureaucracy"},{"baloney", "bologna"},{"faro", "pharaoh"},{"chirsurist", "chiaroscurist"},{"flegmatic", "phlegmatic"},{"idiosinkratic", "idiosyncratic"},{"diaframe", "diaphragm"},{"gowche", "gauche"},{"polturgist", "poltergeist"},{"revalee", "reveille"},{"parafernalia", "paraphernalia"},{"lazee-fare", "laissez-faire"},{"hiroglifics", "hieroglyphics"},{"sfinx", "sphinx"},{"quire", "choir"},{"obleek", "oblique"},{"terradactyl", "pterodactyl"},{"debree", "debris"},{"shurbert", "sherbet"},{"invay", "inveigh"},{"gilotine", "guillotine"},{"indite", "indict"},{"spazmatic", "spasmodic"},{"gorilla", "guerrilla"},{"chipolte", "chipotle"},{"zyphr", "zephyr"},{"cattyclism", "cataclysm"},{"picturesc", "picturesque"},{"demagog", "demagogue"},{"jalapano", "jalapeño"},{"annadote", "anecdote"},{"defibulator", "defibrillator"},{"catakerous", "cantankerous"},{"skitzafrenia", "schizophrenia"},{"fetuchini", "fettuccine"},{"furlow", "furlough"},{"aforism", "aphorism"},{"archipellio", "archipelago"},{"fractus", "fractious"},{"newance", "nuance"},{"apopaliptic", "apocalyptic"},{"sudonym", "pseudonym"},{"aggadize", "aggrandize"},{"numonia", "pneumonia"},{"diafanus", "diaphanous"},{"ostrasice", "ostracize"},{"catchetorie", "cacciatore"},{"cacofany", "cacophony"},{"expachiate", "expatiate"}
-    }).collect(Collectors.toMap(data -> data[0], data -> data[1]));
-
+    static Byte[] bytes = new Byte[]{19, 26, 6, 22, 3, 11};
+    static Byte[] bytesVowels = new Byte[]{1, 5, 9, 25, 15, 21, 2, 4};
+    
+    private static final ArrayList<Byte> letters = new ArrayList<>(List.of(bytes));
+    private static final ArrayList<Byte> vowels = new ArrayList<>(List.of(bytesVowels));
     public static boolean isIncorrectlySpelled(String word) {
         try {
             return Compression.find(word) <= -1;
@@ -20,183 +17,145 @@ public final class Spellcheck {
         }
     }
 
-    public static List<String> optimizedSearch(String wordSpelled){
+    public static List<String> optimizedSearch(String word) {
+        var wordChunk = WordChunk.wordToWordChunk(word);
+        var wordChunkL = (byte) word.length();
+        byte maxDif = (byte) (wordChunkL/2);
+        byte maxSize = (byte) Math.max(1, wordChunkL-4);
+
         try {
-            final String word = wordSpelled.toLowerCase(Locale.ROOT);
-            var common = mostCommon(word);
-            if (common != null)
-                return List.of(common);
-            List<ArrayList<byte[]>> testBytesList = Spellcheck.suggestions(word).
-                    stream()
-                    .distinct()
-                    .map(Compression::textToLetterCompressOther)
-                    .sorted((a,b) -> Compression.compare(b,a))
-                    .toList();
-
-            List<SearchThread> runs = new ArrayList<>();
-            List<Thread> threads = new ArrayList<>();
-            int half = testBytesList.size() / 8;
-            int i;
-            for (i = half; i < testBytesList.size(); i+= half) {
-                var firstFinder = new SearchThread(testBytesList.subList(i - half, i));
-                var first = new Thread(firstFinder);
-                threads.add(first);
-                runs.add(firstFinder);
-                first.start();
-            }
-            var firstFinder = new SearchThread(testBytesList.subList(i-half, testBytesList.size()));
-            var first = new Thread(firstFinder);
-            runs.add(firstFinder);
-            first.start();
-
-            first.join();
-            var actualSugs = new ArrayList<>(firstFinder.getValue().stream().map(Compression::textFromLetterCompressCluster).toList());
-
-            for (i = 0; i < threads.size(); i++) {
-                threads.get(i).join();
-                actualSugs.addAll(runs.get(i).getValue().stream().map(Compression::textFromLetterCompressCluster).toList());
-            }
-
-            actualSugs.sort((a, b) -> weirdCompare(word, a, b));
-
-            return actualSugs.stream().toList();
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+            return Compression.searchAlgo((DataCollect x) -> wagnerFischer(wordChunk, x, wordChunkL, maxDif, maxSize), wordChunkL)
+                    .sorted((a, b) -> moreNormalCompare(wordChunk, a, b, wordChunkL)).map(WordChunk::wordChunkToWord).limit(15).toList();
+        } catch (Exception ignored){
+            return null;
         }
     }
 
-    private static List<String> suggestions(String word){
-        //replaces f and v, s and z, and such
-        List<String> suggestionsList = new ArrayList<>(66000);
+    public static byte wagnerFischer(ArrayList<byte[]> word, DataCollect dataCollect, byte wordLength, byte maxDif, byte sizeMax) {
+        var other = dataCollect.data;
+        byte otherLength = WordChunk.wordLength(other);
 
-        suggestionsList.add(word);
-
-        if (word.endsWith("ll"))
-            suggestionsList.add(word.substring(0, word.length() - 1));
-        else if (word.endsWith("l"))
-            suggestionsList.add(word + "l");
-        defaultMistakes(word, suggestionsList, false);
-        suggestionsList = suggestionsList.stream().distinct().collect(Collectors.toList());
-        int max = suggestionsList.size();
-        for (int i = 0; i < max; i++) {
-            defaultMistakes(suggestionsList.get(i), suggestionsList, true);
+        byte sizeFound = (byte) (otherLength - wordLength);
+        if (sizeFound > sizeMax || sizeFound < -(sizeMax/2)){
+            return 100;
         }
-        suggestionsList = suggestionsList.stream().filter(x -> {
-            for (var letters : nono){
-                if (x.contains(letters)) return false;
+        byte[] previous = dataCollect.previous;
+        byte[] current = dataCollect.current;
+        if (wordLength > otherLength) {
+            ArrayList<byte[]> tempWord = word;
+            word = other;
+            other = tempWord;
+
+            byte tempLength = wordLength;
+            wordLength = otherLength;
+            otherLength = tempLength;
+            current = new byte[wordLength + 1];
+            previous = new byte[wordLength + 1];
+        }
+
+        for (byte j = 0; j <= wordLength; j++) {
+            previous[j] = j;
+        }
+
+        byte curMin = 0;
+        for (byte i = 1; i <= otherLength; i++) {
+            current[0] = i;
+
+            curMin = maxDif;
+            for (int j = 1; j <= wordLength; j++) {
+                boolean same = WordChunk.letterCompare(
+                        other.get((i - 1) /
+                                WordChunk.clusterSize),
+                        word.get((j - 1) / WordChunk.clusterSize),
+                        (byte) ((i - 1) % WordChunk.clusterSize),
+                        (byte) ((j - 1) % WordChunk.clusterSize)
+                );
+
+                current[j] = (byte) Math.min(
+                        Math.min(previous[j] + 1, current[j - 1] + 1),
+                        previous[j - 1] + (same ? 0 : 1)
+                );
+                if (curMin > current[j])
+                    curMin = current[j];
             }
-            return true;
-        }).distinct().collect(Collectors.toList());
-        if (suggestionsList.isEmpty())
-            suggestionsList.add(word);
-        alphabetMe(suggestionsList);
-        return suggestionsList;
+            if (curMin == maxDif)
+                return 120;
+            byte[] temp = previous;
+            previous = current;
+            current = temp;
+        }
+
+        return curMin;
+    }
+    
+    public static int moreNormalCompare(ArrayList<byte[]> word, ArrayList<byte[]> a, ArrayList<byte[]> b, byte wordLength){
+        var aL = WordChunk.wordLength(a);
+        var bL = WordChunk.wordLength(b);
+        //step 1 check the length (the closer it is to the word length the better, otherwise bigger is better
+//        int calc = (Math.abs(wordLength - aL) - Math.abs(wordLength- bL)) * 10;
+        int calc = 0;
+        //step 2 go from the front to the back, every letter the same is worth less points
+        calc -= fromRankCount(word, a, wordLength, aL);
+        calc += fromRankCount(word, b, wordLength, bL);
+        //step 3 step 2 starting from the last
+        calc -= toRankCount(word, a, wordLength, aL);
+        calc += toRankCount(word, b, wordLength, bL);
+        return calc;
     }
 
-    private static void alphabetMe(List<String> suggestionsList){
-        int max = suggestionsList.size();
-        for (int iii = 0; iii < max; iii++) {
-            var word = suggestionsList.get(iii);
-            int length = word.length();
-            for (int i = 0; i< length + 1; i++){
-                String removed;
-                if (i == 0 || i == length){
-                    removed = null;
+    private static int fromRankCount(ArrayList<byte[]> word, ArrayList<byte[]> a, byte wordLength, byte aL) {
+        int calc = 0;
+        for (byte i = 0; i < Math.min(aL, wordLength); i++) {
+            var div = Math.floorDiv(i,WordChunk.clusterSize);
+            if (WordChunk.letterCompare(word.get(div), a.get(div), i , i)) {
+                calc += 1000/(i+1);
+            } else {
+                if (vowels.contains(WordChunk.getLetter(word.get(div), i))
+                        && vowels.contains(WordChunk.getLetter(a.get(div), i))) {
+                    calc += 500/(i+1);
+                }  else {
+                    var index = letters.indexOf(WordChunk.getLetter(word.get(div), i));
+                    var otherIndex = letters.indexOf(WordChunk.getLetter(word.get(div), i));
+                    if ((index != -1)
+                            && (index % 2 == 1 ? otherIndex -1 == index : otherIndex +1 == index)) {
+                        calc += 400/(i+1);
+                    }
+                    else
+                        break;
+                }
+            } 
+        }
+        return calc;
+    }
+    private static int toRankCount(ArrayList<byte[]> word, ArrayList<byte[]> a, byte wordLength, byte aL) {
+        int calc = 0;
+        for (byte i = 0; i < (byte) (Math.min(aL, wordLength)); i++) {
+            var first = (byte) ((wordLength - i - 1) % WordChunk.clusterSize);
+            var second = (byte) ((aL - i - 1) % WordChunk.clusterSize);
+            var firstWord = word.get((wordLength-1 - i)/6);
+            var secondWord = a.get((aL-1-i)/6);
+            if (WordChunk.letterCompare(firstWord,
+                    secondWord,
+                    first,
+                    second)) {
+                calc += 500/(i+1);
+            } else {
+                if (vowels.contains(WordChunk.getLetter(firstWord, first))
+                        && vowels.contains(WordChunk.getLetter(secondWord, second))) {
+                    calc += 250/(i+1);
                 } else {
-                    //remove a character from the word
-                    removed = new StringBuilder(word).replace(i, i + 1, "").toString();
-                    suggestionsList.add(removed);
-                    //add things like 'qu' and 'ch' to the word
-                    normalLetterCombos(suggestionsList, removed, i);
-                }
-                normalLetterCombos(suggestionsList, word, i);
-                for (int ii = 0; ii < 26; ii++) {
-                    if (ii == 16) continue;
-                    char charBoy = (char)(((byte) 'a') + ii);
-                    //add the char into the location
-                    suggestionsList.add(new StringBuilder(word).insert(i, charBoy).toString());
-
-                    if (iii < 1) {
-                        //skip a e i o u j k
-                        var charAt = word.charAt(Math.min(length - 1, i));
-                        if (!(charAt == 'q' || charAt == 'j' || charAt == 'k' || charAt == 'x' || charAt == 'y' || charAt == 'z' ||
-                                ii == 4 || ii == 8 || ii == 20 || ii == 14 || ii == 0 || ii == 10 || ii == 9)) {
-                            //add two letters in the spot
-                            letterDoubleAdd(word, i, ii, suggestionsList, 'a');
-                            letterDoubleAdd(word, i, ii, suggestionsList, 'e');
-                            letterDoubleAdd(word, i, ii, suggestionsList, 'i');
-                            letterDoubleAdd(word, i, ii, suggestionsList, 'o');
-                            letterDoubleAdd(word, i, ii, suggestionsList, 'u');
-                            if (removed != null) {
-                                letterDoubleAdd(removed, i, ii, suggestionsList, 'a');
-                                letterDoubleAdd(removed, i, ii, suggestionsList, 'e');
-                                letterDoubleAdd(removed, i, ii, suggestionsList, 'i');
-                                letterDoubleAdd(removed, i, ii, suggestionsList, 'o');
-                                letterDoubleAdd(removed, i, ii, suggestionsList, 'u');
-                            }
-                        }
+                    var index = letters.indexOf(WordChunk.getLetter(firstWord, first));
+                    var otherIndex = letters.indexOf(WordChunk.getLetter(firstWord, first));
+                    if ((index != -1)
+                            && (index % 2 == 1 ? otherIndex -1 == index : otherIndex +1 == index)) {
+                        calc += 400/(i+1);
                     }
-                    if (ii < 22) { //skip v w x y z
-                        if (removed != null) {
-                            if (ii != 2 && ii != 9) // skip c j
-                                for (int io = 0; io < length; io++) {
-                                    //while a character is removed add the char into the location
-                                    suggestionsList.add(new StringBuilder(removed).insert(io, charBoy).toString());
-                                }
-                        }
-                    }
+                    else
+                        break;
                 }
             }
         }
-    }
-
-    private static void normalLetterCombos(List<String> suggestionsList, String removed, int i) {
-        letterDoubleAddOneWay(removed, i, suggestionsList, "qu");
-        letterDoubleAddOneWay(removed, i, suggestionsList, "ch");
-        letterDoubleAddOneWay(removed, i, suggestionsList, "gh");
-        letterDoubleAddOneWay(removed, i, suggestionsList, "th");
-    }
-
-    private static void letterDoubleAddOneWay(String word, int index, List<String> suggestionList, String letters){
-        suggestionList.add(new StringBuilder(word).insert(index,letters).toString());
-    }
-
-    private static void letterDoubleAdd(String word, int index, int letter, List<String> suggestionList, char actualLetter){
-        var text = "" + (char)(((byte) 'a') + letter) + actualLetter;
-        var text2 = "" + actualLetter + (char)(((byte) 'a') + letter);
-        suggestionList.add(new StringBuilder(word).insert(index,text).toString());
-        suggestionList.add(new StringBuilder(word).insert(index,text2).toString());
-    }
-
-    private static void defaultMistakes(String word, List<String> suggestionsList, boolean advanced) {
-        suggestionsList.addAll(suggest(word, "f", "v"));
-        suggestionsList.addAll(suggest(word, "s", "c"));
-
-        if (advanced) {
-            suggestionsList.addAll(suggest(word, "i", "e"));
-            suggestionsList.addAll(suggest(word, "ie", "y"));
-            suggestionsList.addAll(suggest(word, "a", "e"));
-            suggestionsList.addAll(oneWaySuggest(word, "i", "a"));
-            suggestionsList.addAll(oneWaySuggest(word, "i", "y"));
-        }
-    }
-
-    private static List<String> oneWaySuggest(String base, String one, String two){
-        List<String> suggestionsList = new ArrayList<>();
-        var last = base;
-        while (last.contains(one)){
-            int index = last.indexOf(one);
-            last = last.replaceFirst(one, two);
-            
-            suggestionsList.add(base.substring(0, index) + two + base.substring(index + 1));
-        }
-        return suggestionsList;
-    }
-
-    private static List<String> suggest(String base, String one, String two){
-        List<String> suggestionsList = oneWaySuggest(base, one, two);
-        suggestionsList.addAll(oneWaySuggest(base, two, one));
-        return suggestionsList;
+        return calc;
     }
 
     public static int weirdCompare(String word, String a, String b){
@@ -227,19 +186,5 @@ public final class Spellcheck {
         calc += a.charAt(a.length()-1) != word.charAt(word.length()-1) ? 500 : -500;
         calc += b.charAt(b.length()-1) != word.charAt(word.length()-1) ? -500 : 500;
         return calc;
-    }
-
-    public static String mostCommon(String word){
-        try {
-        if (word.endsWith("ll")){
-                if (Compression.find(word.substring(0, word.length() - 1)) > -1)
-                    return word;
-        } else if (word.endsWith("l")){
-            if (Compression.find(word + "l") > -1)
-                return word;
-        }
-        } catch (IOException ignored) {
-        }
-        return map.get(word);
     }
 }

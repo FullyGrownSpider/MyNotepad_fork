@@ -6,42 +6,57 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 public final class Compression {
 
-    public static final int shiftMount = 96;
-    public static final int charPerChar = 5;
-    public static final int byteInByteArray = 4;
-    public static final int clusterSize = 6;
-    public static final int maxSize = 6 * 8;
+    public static final byte maxSize = 6 * 8;
 
     public static String path;
 
     public static void add(String value) {
         try {
-            var searchValue = Compression.textToLetterCompressOther(value);
-            var start = find(value) * byteInByteArray;
+            var searchValue = WordChunk.wordToWordChunk(value);
+            if (searchAlgo(searchValue) > -1) return;
+            var found = searchAlgo((x) -> findNextInList(searchValue, x), WordChunk.wordLength(searchValue)).min(WordChunk::compare);
+            if (found.isEmpty()){
+                //this can only happen if there are no words that go BEFORE this word (so its like ZZZ or something)
+                var pathUsed = Path.of(path);
+                for (var x : searchValue)
+                    Files.write(pathUsed, x, StandardOpenOption.APPEND);
+                return;
+            }
+            var start = searchAlgo(found.get()) * WordChunk.byteInByteArray;
             var pathUsed = Path.of(path);
             var text = Files.readAllBytes(pathUsed);
 
-            if (start > -1)
-                return;
-            var firstHalf = Arrays.copyOfRange(text, 0, -start);
-            var secondHalf = Arrays.copyOfRange(text, -start, text.length);
+            var firstHalf = Arrays.copyOfRange(text, 0, start);
+            var secondHalf = Arrays.copyOfRange(text, start, text.length);
 
             Files.write(pathUsed, firstHalf);
             for (var x : searchValue)
                 Files.write(pathUsed, x, StandardOpenOption.APPEND);
             Files.write(pathUsed, secondHalf, StandardOpenOption.APPEND);
-        } catch (IOException ignored) {
-
+        } catch (IOException | InterruptedException e) {
+            throw new RuntimeException(e);
         }
+    }
+    
+    public static byte findNextInList(ArrayList<byte[]> word, DataCollect dataCollect){
+        if (dataCollect.current[0]== 1) return 100;
+        if (WordChunk.compare(word, dataCollect.data) < 0){
+//            System.out.println(WordChunk.getLetter(dataCollect.data.get(0), (byte) 0));
+            dataCollect.current[0]= 1;
+            return WordChunk.getLetter(dataCollect.data.get(0), (byte) 0);
+        }
+        return 120;
     }
 
     public static void remove(String value) {
         try {
-            var searchValue = Compression.textToLetterCompressOther(value.toLowerCase(Locale.ROOT));
-            var start = find(value) * byteInByteArray;
+            var searchValue = WordChunk.wordToWordChunk(value.toLowerCase(Locale.ROOT));
+            var start = find(value) * WordChunk.byteInByteArray;
             var pathUsed = Path.of(path);
             var text = Files.readAllBytes(pathUsed);
 
@@ -49,7 +64,7 @@ public final class Compression {
                 return;
 
             var firstHalf = Arrays.copyOfRange(text, 0, start);
-            var secondHalf = Arrays.copyOfRange(text, start + searchValue.size() * byteInByteArray, text.length);
+            var secondHalf = Arrays.copyOfRange(text, start + searchValue.size() * WordChunk.byteInByteArray, text.length);
 
             Files.write(pathUsed, firstHalf);
             Files.write(pathUsed, secondHalf, StandardOpenOption.APPEND);
@@ -57,30 +72,26 @@ public final class Compression {
         }
     }
 
-    public static int find(ArrayList<byte[]> searchValue, int top, int bottom) throws IOException {
-        return searchAlgo(searchValue, top, bottom);
-    }
-
-    private static int searchAlgo(ArrayList<byte[]> searchValue, int top, int bottom) throws IOException {
+    private static int searchAlgo(ArrayList<byte[]> searchValue) throws IOException {
+        int bottom = 0;
         RandomAccessFile raf = new RandomAccessFile(path, "r");
         ArrayList<byte[]> bytes = new ArrayList<>(8);
         for (int i = 0; i < 8; i++) {
             bytes.add(new byte[searchValue.get(0).length]);
         }
-        if (top == -1)
-            top = Math.toIntExact((raf.length() - 1) / byteInByteArray);
-        var bytesOut = new ArrayList<byte[]>(byteInByteArray);
+        int top = Math.toIntExact((raf.length() - 1) / WordChunk.byteInByteArray);
+        var bytesOut = new ArrayList<byte[]>(WordChunk.byteInByteArray);
         int middle = bottom;
         while (bottom <= top) {
             middle = (bottom + top) / 2;
-            raf.seek((long) middle * byteInByteArray); // jump to this line in the file
+            raf.seek((long) middle * WordChunk.byteInByteArray); // jump to this line in the file
             raf.read(bytes.get(0)); // read the line from the file
             bytesOut.add(bytes.get(0));
 
             byte mountDown = 1;
             byte counter = 1;
-            while (Compression.needPreviousCluster(bytesOut.get(0))) {
-                var seek = middle * byteInByteArray - (byteInByteArray * mountDown);
+            while (WordChunk.needPreviousCluster(bytesOut.get(0))) {
+                var seek = middle * WordChunk.byteInByteArray - (WordChunk.byteInByteArray * mountDown);
                 raf.seek(seek);
                 raf.read(bytes.get(counter));
                 bytesOut.add(0, bytes.get(counter));
@@ -88,7 +99,8 @@ public final class Compression {
                 counter++;
             }
             byte mountUp = getMountUp(bytesOut, middle, raf, bytes, counter);
-            int comparison = compare(bytesOut, searchValue);
+//            System.out.println(Compression.textFromLetterCompressCluster(bytesOut));
+            byte comparison = WordChunk.compare(bytesOut, searchValue);
 
             bytesOut.clear();
 
@@ -111,15 +123,53 @@ public final class Compression {
         return -middle;
     }
 
+    public static Stream<ArrayList<byte[]>> searchAlgo(Function<DataCollect, Byte> compare, byte wordlength) throws IOException, InterruptedException {
+        RandomAccessFile raf = new RandomAccessFile(path, "r");
+        
+        SearchThread.compare = compare;
+
+        var top = Math.toIntExact((raf.length() - 1) / WordChunk.byteInByteArray); //800,000 -> 200,000
+        raf.close();
+        byte threadAmount = 8;
+
+        List<Thread> threads = new ArrayList<>();
+        List<SearchThread> runs = new ArrayList<>();
+        int topTop = top/threadAmount;
+        int i;
+        for (i = 0; i < threadAmount - 1; i++) {
+            var data = new DataCollect(wordlength);
+            var firstFinder = new SearchThread(data, topTop * i, topTop * (i+1), new RandomAccessFile(path, "r"));
+            var first = new Thread(firstFinder);
+            threads.add(first);
+            runs.add(firstFinder);
+            first.start();
+        }
+        var firstFinder = new SearchThread(new DataCollect(wordlength), topTop * (threadAmount - 1), top, new RandomAccessFile(path, "r"));
+        var first = new Thread(firstFinder);
+        first.start();
+
+        first.join();
+        Map<ArrayList<byte[]>, Byte> sugs = new HashMap<>(firstFinder.getValue());
+        
+        for (i = 0; i < threads.size(); i++) {
+            threads.get(i).join();
+            sugs.putAll(runs.get(i).getValue());
+        }
+        
+        return sugs.entrySet().stream()
+                .sorted(Map.Entry.comparingByValue())
+                .map(Map.Entry::getKey);
+    }
+
     public static int find(String value) throws IOException {
-        var searchValue = Compression.textToLetterCompressOther(value);
-        return searchAlgo(searchValue, -1, 0);
+        var searchValue = WordChunk.wordToWordChunk(value);
+        return searchAlgo(searchValue);
     }
 
     private static byte getMountUp(ArrayList<byte[]> bytesOut, int middle, RandomAccessFile raf, ArrayList<byte[]> bytes, byte counter) throws IOException {
         byte mountUp = 1;
-        while (Compression.needNextCluster(bytesOut.get(bytesOut.size() - 1))) {
-            var seek = middle * byteInByteArray + (byteInByteArray * mountUp);
+        while (WordChunk.needNextCluster(bytesOut.get(bytesOut.size() - 1))) {
+            var seek = middle * WordChunk.byteInByteArray + (WordChunk.byteInByteArray * mountUp);
             raf.seek(seek);
             raf.read(bytes.get(counter));
             bytesOut.add(bytes.get(counter));
@@ -127,114 +177,6 @@ public final class Compression {
             counter++;
         }
         return mountUp;
-    }
-
-    public static ArrayList<byte[]> textToLetterCompressOther(String line) {
-        //should have been done before but we programming defensively now
-        var list = new ArrayList<byte[]>(4);
-        var myBits = new BitSet(31);
-        byte counter = 0;
-        byte letters = 0;
-        byte totalCounter = 0;
-        var listArray = line.toCharArray();
-        for (int i = 0; i < listArray.length; i++) {
-            totalCounter++;
-            int calc = listArray[i];
-            if (i != listArray.length - 1) {
-                var tempCalc = indexAf(listArray, i);
-                if (tempCalc != 0) {
-                    calc = tempCalc;
-                    i++;
-                    totalCounter++;
-                }
-            }
-            byte next = (byte) (calc - shiftMount);
-            for (byte ii = 0; ii < charPerChar; ii++) {
-                myBits.set(counter, ((next >> (ii)) % 2) == 1);
-                counter++;
-            }
-            if (letters == clusterSize - 1) {
-                myBits.set(30, !list.isEmpty());
-                myBits.set(31, totalCounter < line.length());
-                list.add(myBits.toByteArray());
-                myBits = new BitSet(31);
-                letters = counter = 0;
-            } else
-                letters++;
-        }
-        if (!myBits.isEmpty()) {
-            myBits.set(30, !list.isEmpty());
-            myBits.set(31, false);
-            var listo = new byte[byteInByteArray];
-            var tryList = myBits.toByteArray();
-            listo[0] = tryList[0];
-            listo[1] = tryList.length > 1 ? tryList[1] : 0;
-            listo[2] = tryList.length > 2 ? tryList[2] : 0;
-            listo[3] = tryList.length > 3 ? tryList[3] : 0;
-            list.add(listo);
-        }
-        return list;
-    }
-
-    private static int indexAf(char[] listArray, int i) {
-        return switch ("" + listArray[i] + listArray[i + 1]) {
-            case "th" -> 122;
-            case "he" -> 123;
-            case "in" -> 124;
-            case "ten" -> 125;
-            case "nt" -> 126;
-            case "re" -> 127;
-            default -> 0;
-        };
-    }
-
-    private static String indexAf(int i) {
-        return switch (i) {
-            case 122 -> "th";
-            case 123 -> "he";
-            case 124 -> "in";
-            case 125 -> "ten";
-            case 126 -> "nt";
-            case 127 -> "re";
-            default -> Character.toString(i);
-        };
-    }
-
-    //without first bit
-    public static String textFromLetterCompressCluster(ArrayList<byte[]> fullWord) {
-        StringBuilder out = new StringBuilder();
-        for (var inB : fullWord) {
-            var in = BitSet.valueOf(inB);
-            //get 4 bites
-            for (int i = 0; i < clusterSize; i++) {
-                int calc = 0;
-                for (int ii = 0; ii < charPerChar; ii++) {
-                    if (in.get((i * charPerChar + ii))) {
-                        calc += 1 << (ii);
-                    }
-                }
-                if (calc == 0)
-                    continue;
-                out.append(indexAf(calc + shiftMount));
-            }
-        }
-        return out.toString();
-    }
-
-    public static boolean needNextCluster(byte[] in) {
-        return in[3] < 0;
-    }
-
-    public static boolean needPreviousCluster(byte[] in) {
-        return in[3] > 63 || (in[3] > -65 && in[3] < 0);
-    }
-
-    public static int compare(List<byte[]> line, List<byte[]> search) {
-        for (byte i = 0; i < line.size() * byteInByteArray; i++) {
-            if (line.get(i / byteInByteArray)[i % byteInByteArray] != search.get(i / byteInByteArray)[i % byteInByteArray])
-                return line.get(i / byteInByteArray)[i % byteInByteArray] - search.get(i / byteInByteArray)[i % byteInByteArray];
-        }
-        return 0;
     }
 }
 
