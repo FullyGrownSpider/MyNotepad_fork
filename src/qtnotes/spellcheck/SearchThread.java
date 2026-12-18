@@ -1,53 +1,72 @@
 package qtnotes.spellcheck;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Function;
 
 public class SearchThread implements Runnable {
-    private List<ArrayList<byte[]>> found;
+    public RandomAccessFile raf;
+    public static Function<DataCollect, Byte> compare;
 
-    public SearchThread(List<ArrayList<byte[]>> toSearch) {
-        found = toSearch;
+    private final DataCollect data;
+    private final Map<ArrayList<byte[]>, Byte> sugs;
+    private final int top;
+    private int bottom;
+
+    public SearchThread(DataCollect data, int bottom, int top, RandomAccessFile raf) {
+        this.data = data;
+        this.top = top;
+        this.bottom = bottom;
+        this.raf = raf;
+        sugs = new HashMap<>();
     }
 
     @Override
     public void run() {
-        var ref = new Object() {
-            int lastLocation;
-        };
+        ArrayList<byte[]> bytes = new ArrayList<>(8);
+        for (int i = 0; i < 8; i++) {
+            bytes.add(new byte[WordChunk.create().length]);
+        }
+        var bytesOut = new ArrayList<byte[]>(WordChunk.byteInByteArray);
         try {
-            ref.lastLocation = Math.abs(Compression.find(found.get(0), -1, 0)) - 7;
-        } catch (IOException e) {
+
+        while (bottom <= top) {
+                read(bytes, (byte)0);
+                bytesOut.add(bytes.get(0));
+
+                byte counter = 1;
+                while (WordChunk.needNextCluster(bytesOut.get(counter - 1))) {
+                    bottom++;
+                    read(bytes, counter);
+                    bytesOut.add(bytes.get(counter));
+                    counter++;
+                }
+                bottom++;
+                data.data = bytesOut;
+                byte comparison = compare.apply(data);
+
+                if (comparison < 99)
+                    sugs.put(WordChunk.copy(bytesOut), comparison);
+                bytesOut.clear();
+           
+        }
+        raf.close();
+        
+        } catch (IOException | InterruptedException e){
             throw new RuntimeException(e);
         }
-
-        found = found.stream().filter((x) -> {
-            try {
-                int location = Compression.find(x, ref.lastLocation + 15, ref.lastLocation - 15);
-
-                if (location + ref.lastLocation > 10) {
-                    int secondLocation = Compression.find(x, ref.lastLocation, ref.lastLocation - 31);
-                    if (secondLocation + ref.lastLocation < 30) {
-                        location = secondLocation;
-                    } else {
-                        location = Compression.find(x, ref.lastLocation, ref.lastLocation - 5000);
-                    }
-                }
-
-                if (location > -1) {
-                    ref.lastLocation = location;
-                    return true;
-                }
-                ref.lastLocation = -location;
-                return false;
-            } catch (IOException e) {
-                return false;
-            }
-        }).toList();
     }
 
-    public List<ArrayList<byte[]>> getValue() {
-        return found;
+    private void read(ArrayList<byte[]> bytes, byte counter) throws IOException, InterruptedException {
+        var seek = bottom * WordChunk.byteInByteArray;
+        raf.seek(seek);
+        raf.read(bytes.get(counter));
+    }
+
+    public Map<ArrayList<byte[]>, Byte> getValue() {
+        return sugs;
     }
 }
