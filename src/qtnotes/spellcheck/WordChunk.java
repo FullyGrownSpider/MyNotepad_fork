@@ -22,6 +22,18 @@ public class WordChunk {
         }
         return result;
     }
+    
+    public static byte getLetter(List<byte[]> chunk, byte letter){
+        var loc = letter/clusterSize;
+        byte letterStart = (byte)((letter%WordChunk.clusterSize)*charPerChar);
+        byte result = 0;
+        for (byte i = 0; i < charPerChar; i++) {
+            if (getBit(chunk.get(loc), (byte) (letterStart+i))){
+                result = (byte)(result | (1<<i));
+            }
+        }
+        return result;
+    }
 
     public static byte wordLength (List<byte[]> chunk){
         return (byte) ((chunk.size() - 1) * clusterSize
@@ -52,7 +64,19 @@ public class WordChunk {
         }
         return true;
     }
-    
+
+    public static boolean letterCompare(List<byte[]> chunk, List<byte[]> other, byte toCheckChunk, byte toCheckOther){
+        var toCheckChunkO = (byte)((toCheckChunk%WordChunk.clusterSize)*charPerChar);
+        var toCheckOtherO = (byte)((toCheckOther%WordChunk.clusterSize)*charPerChar);
+        var toCheckChunkW = toCheckChunk/clusterSize;
+        var toCheckOtherW = toCheckOther/clusterSize;
+        for (byte i = 0; i < charPerChar; i++) {
+            if (getBit(chunk.get(toCheckChunkW), (byte) (toCheckChunkO + i)) !=
+                    getBit(other.get(toCheckOtherW), (byte) (toCheckOtherO + i))) return false;
+        }
+        return true;
+    }
+
     private static byte length(byte[] chunk){
         byte l = 1;
         while (getLetter(chunk, l) > 0){

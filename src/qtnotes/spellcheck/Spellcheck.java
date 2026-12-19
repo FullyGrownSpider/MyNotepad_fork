@@ -100,6 +100,27 @@ public final class Spellcheck {
         //step 3 step 2 starting from the last
         calc -= toRankCount(word, a, wordLength, aL);
         calc += toRankCount(word, b, wordLength, bL);
+
+        calc -= totalCompare(word, a, wordLength, aL);
+        calc += totalCompare(word, b, wordLength, bL);
+        return calc;
+    }
+    
+    private static int totalCompare(ArrayList<byte[]> word, ArrayList<byte[]> a, byte wordLength, byte aL){
+        int calc = 0;
+        List<Byte> lettersWord = new ArrayList<>(wordLength);
+        List<Byte> lettersA = new ArrayList<>(aL);
+        for (byte i = 0; i < wordLength; i++) {
+            lettersWord.add(WordChunk.getLetter(word, i));
+        }
+        for (byte i = 0; i < aL; i++) {
+            lettersA.add(WordChunk.getLetter(a, i));
+        }
+        for (var letter : lettersWord){
+            if (lettersA.remove(letter))
+                calc += 200;
+        }
+        calc -= Math.abs(wordLength-aL)*600;
         return calc;
     }
 
@@ -109,17 +130,17 @@ public final class Spellcheck {
         for (byte i = 0; i < min; i++) {
             var letter = (byte) (i%WordChunk.clusterSize);
             var div = Math.floorDiv(i, WordChunk.clusterSize);
-            if (WordChunk.letterCompare(word.get(div), a.get(div),
+            if (WordChunk.letterCompare(word, a,
                     letter,
                     letter)) {
                 calc += 1000/(i+1);
             } else {
-                if (vowels.contains(WordChunk.getLetter(word.get(div), letter))
-                        && vowels.contains(WordChunk.getLetter(a.get(div), letter))) {
+                if (vowels.contains(WordChunk.getLetter(word, letter))
+                        && vowels.contains(WordChunk.getLetter(a, letter))) {
                     calc += 500/(i+1);
                 }  else {
-                    var index = letters.indexOf(WordChunk.getLetter(word.get(div), letter));
-                    var otherIndex = letters.indexOf(WordChunk.getLetter(word.get(div), letter));
+                    var index = letters.indexOf(WordChunk.getLetter(word, letter));
+                    var otherIndex = letters.indexOf(WordChunk.getLetter(word, letter));
                     if ((index != -1)
                             && (index % 2 == 1 ? otherIndex -1 == index : otherIndex +1 == index)) {
                         calc += 400/(i+1);
