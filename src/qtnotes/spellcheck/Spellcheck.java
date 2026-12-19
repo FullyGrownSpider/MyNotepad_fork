@@ -105,17 +105,21 @@ public final class Spellcheck {
 
     private static int fromRankCount(ArrayList<byte[]> word, ArrayList<byte[]> a, byte wordLength, byte aL) {
         int calc = 0;
-        for (byte i = 0; i < Math.min(aL, wordLength); i++) {
-            var div = Math.floorDiv(i,WordChunk.clusterSize);
-            if (WordChunk.letterCompare(word.get(div), a.get(div), i , i)) {
+        byte min = (byte)Math.min(aL, wordLength);
+        for (byte i = 0; i < min; i++) {
+            var letter = (byte) (i%WordChunk.clusterSize);
+            var div = Math.floorDiv(i, WordChunk.clusterSize);
+            if (WordChunk.letterCompare(word.get(div), a.get(div),
+                    letter,
+                    letter)) {
                 calc += 1000/(i+1);
             } else {
-                if (vowels.contains(WordChunk.getLetter(word.get(div), i))
-                        && vowels.contains(WordChunk.getLetter(a.get(div), i))) {
+                if (vowels.contains(WordChunk.getLetter(word.get(div), letter))
+                        && vowels.contains(WordChunk.getLetter(a.get(div), letter))) {
                     calc += 500/(i+1);
                 }  else {
-                    var index = letters.indexOf(WordChunk.getLetter(word.get(div), i));
-                    var otherIndex = letters.indexOf(WordChunk.getLetter(word.get(div), i));
+                    var index = letters.indexOf(WordChunk.getLetter(word.get(div), letter));
+                    var otherIndex = letters.indexOf(WordChunk.getLetter(word.get(div), letter));
                     if ((index != -1)
                             && (index % 2 == 1 ? otherIndex -1 == index : otherIndex +1 == index)) {
                         calc += 400/(i+1);
@@ -132,8 +136,8 @@ public final class Spellcheck {
         for (byte i = 0; i < (byte) (Math.min(aL, wordLength)); i++) {
             var first = (byte) ((wordLength - i - 1) % WordChunk.clusterSize);
             var second = (byte) ((aL - i - 1) % WordChunk.clusterSize);
-            var firstWord = word.get((wordLength-1 - i)/6);
-            var secondWord = a.get((aL-1-i)/6);
+            var firstWord = word.get((wordLength - i - 1)/WordChunk.clusterSize);
+            var secondWord = a.get((aL-i - 1)/WordChunk.clusterSize);
             if (WordChunk.letterCompare(firstWord,
                     secondWord,
                     first,

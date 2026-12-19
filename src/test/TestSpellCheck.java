@@ -19,8 +19,8 @@ import java.util.stream.Stream;
 public class TestSpellCheck {
     String fileLocation = "/home/arthurk/Documents/MyTyper/words.txt";
     String fileLocation4 = "/home/arthurk/Documents/MyTyper/Words.dat";
-    String testWord = "probly";//avalible, beatiful, probly, apperently,tipical
-                    //beautiful
+    String testWord = "reconize";//avalible, beatiful, probly, apperently,tipical
+                    //beautiful recognize
 
     @Test
     public void createSuggestions() throws InterruptedException {
@@ -189,7 +189,10 @@ public class TestSpellCheck {
 
     @Test
     public void moreNormalCheck() throws IOException {
-        var x = Spellcheck.moreNormalCompare(WordChunk.wordToWordChunk("probly"), WordChunk.wordToWordChunk("proudly"), WordChunk.wordToWordChunk("provably"), (byte) 6);
+        var x = Spellcheck.moreNormalCompare(
+                WordChunk.wordToWordChunk("reconize"),
+                WordChunk.wordToWordChunk("recognize"),
+                WordChunk.wordToWordChunk("recondite"), (byte) 6);
         System.out.println(x);
     }
     @Test

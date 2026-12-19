@@ -118,24 +118,22 @@ public class WordChunk {
     }
     private static int indexAf(char[] listArray, int i) {
         return switch ("" + listArray[i] + listArray[i + 1]) {
-            case "th" -> 122;
-            case "he" -> 123;
-            case "in" -> 124;
-            case "ten" -> 125;
-            case "nt" -> 126;
-            case "re" -> 127;
+            case "th" -> 123;
+            case "he" -> 124;
+            case "in" -> 125;
+            case "ten" -> 126;
+            case "nt" -> 127;
             default -> 0;
         };
     }
 
     private static String indexAf(int i) {
         return switch (i) {
-            case 122 -> "th";
-            case 123 -> "he";
-            case 124 -> "in";
-            case 125 -> "ten";
-            case 126 -> "nt";
-            case 127 -> "re";
+            case 123 -> "th";
+            case 124 -> "he";
+            case 125 -> "in";
+            case 126 -> "ten";
+            case 127 -> "nt";
             default -> Character.toString(i);
         };
     }
